@@ -1,0 +1,726 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>POPFRENZY</title>
+<link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Nunito:wght@400;800;900&display=swap" rel="stylesheet">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; user-select: none; -webkit-tap-highlight-color: transparent; }
+
+  :root {
+    --bg: #0a0010;
+    --neon1: #ff2d78;
+    --neon2: #00f5d4;
+    --neon3: #ffe600;
+    --neon4: #bf5af2;
+    --neon5: #ff9500;
+  }
+
+  body {
+    background: var(--bg);
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    font-family: 'Nunito', sans-serif;
+  }
+
+  #wrap {
+    width: 390px;
+    height: 844px;
+    position: relative;
+    overflow: hidden;
+    background: radial-gradient(ellipse at 50% 0%, #1a003a 0%, #0a0010 60%);
+    border-radius: 0;
+  }
+
+  /* Scanline overlay */
+  #wrap::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: repeating-linear-gradient(
+      0deg,
+      transparent,
+      transparent 3px,
+      rgba(0,0,0,0.04) 3px,
+      rgba(0,0,0,0.04) 4px
+    );
+    pointer-events: none;
+    z-index: 50;
+  }
+
+  canvas {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+  }
+
+  /* HUD */
+  #hud {
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    z-index: 20;
+    padding: 24px 24px 0;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+  }
+
+  #score-block { text-align: left; }
+
+  #score-label {
+    font-size: 11px;
+    letter-spacing: 4px;
+    color: rgba(255,255,255,0.4);
+    text-transform: uppercase;
+    font-weight: 800;
+  }
+
+  #score {
+    font-family: 'Black Han Sans', sans-serif;
+    font-size: 56px;
+    color: #fff;
+    line-height: 1;
+    text-shadow: 0 0 30px var(--neon2), 0 0 60px var(--neon2);
+    transition: transform 0.1s;
+  }
+
+  #score.pop { transform: scale(1.15); }
+
+  #timer-block { text-align: right; }
+  #timer-label {
+    font-size: 11px;
+    letter-spacing: 4px;
+    color: rgba(255,255,255,0.4);
+    text-transform: uppercase;
+    font-weight: 800;
+  }
+  #timer {
+    font-family: 'Black Han Sans', sans-serif;
+    font-size: 56px;
+    color: #fff;
+    line-height: 1;
+    text-shadow: 0 0 30px var(--neon1), 0 0 60px var(--neon1);
+  }
+  #timer.urgent { color: var(--neon1); animation: pulse 0.4s infinite alternate; }
+
+  @keyframes pulse { from { opacity: 1; } to { opacity: 0.5; } }
+
+  /* Combo */
+  #combo {
+    position: absolute;
+    top: 110px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 20;
+    text-align: center;
+    transition: all 0.2s;
+    pointer-events: none;
+  }
+
+  #combo-text {
+    font-family: 'Black Han Sans', sans-serif;
+    font-size: 28px;
+    letter-spacing: 2px;
+    opacity: 0;
+    transition: opacity 0.3s;
+  }
+
+  #combo-text.active {
+    opacity: 1;
+    animation: comboShake 0.3s ease;
+  }
+
+  @keyframes comboShake {
+    0% { transform: scale(0.8) rotate(-3deg); }
+    50% { transform: scale(1.2) rotate(2deg); }
+    100% { transform: scale(1) rotate(0deg); }
+  }
+
+  /* Game area */
+  #game-area {
+    position: absolute;
+    top: 160px;
+    left: 0; right: 0;
+    bottom: 80px;
+    z-index: 10;
+  }
+
+  .bubble {
+    position: absolute;
+    border-radius: 50%;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: 'Black Han Sans', sans-serif;
+    color: rgba(255,255,255,0.95);
+    transition: transform 0.08s;
+    animation: float 0.5s ease-out forwards;
+    will-change: transform;
+  }
+
+  .bubble:active { transform: scale(0.88) !important; }
+
+  @keyframes float {
+    from { transform: scale(0) rotate(-20deg); opacity: 0; }
+    70% { transform: scale(1.12) rotate(5deg); opacity: 1; }
+    to { transform: scale(1) rotate(0deg); opacity: 1; }
+  }
+
+  .bubble.popping {
+    animation: pop 0.25s ease-out forwards !important;
+    pointer-events: none;
+  }
+
+  @keyframes pop {
+    0% { transform: scale(1); opacity: 1; }
+    40% { transform: scale(1.4); opacity: 0.8; }
+    100% { transform: scale(0); opacity: 0; }
+  }
+
+  /* Floating score text */
+  .float-score {
+    position: absolute;
+    font-family: 'Black Han Sans', sans-serif;
+    font-size: 22px;
+    pointer-events: none;
+    z-index: 30;
+    animation: floatUp 0.8s ease-out forwards;
+    white-space: nowrap;
+  }
+
+  @keyframes floatUp {
+    0% { transform: translateY(0) scale(1); opacity: 1; }
+    100% { transform: translateY(-80px) scale(0.7); opacity: 0; }
+  }
+
+  /* Bottom bar */
+  #bottom-bar {
+    position: absolute;
+    bottom: 0; left: 0; right: 0;
+    height: 80px;
+    z-index: 20;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 20px;
+    padding: 0 24px;
+    background: linear-gradient(0deg, rgba(0,0,0,0.6) 0%, transparent 100%);
+  }
+
+  .lives {
+    display: flex;
+    gap: 6px;
+  }
+
+  .heart {
+    font-size: 22px;
+    transition: all 0.3s;
+    filter: drop-shadow(0 0 6px #ff2d78);
+  }
+  .heart.lost {
+    filter: none;
+    opacity: 0.2;
+  }
+
+  #multiplier-bar {
+    flex: 1;
+    height: 8px;
+    background: rgba(255,255,255,0.1);
+    border-radius: 4px;
+    overflow: hidden;
+  }
+
+  #multiplier-fill {
+    height: 100%;
+    background: linear-gradient(90deg, var(--neon2), var(--neon3));
+    border-radius: 4px;
+    width: 0%;
+    transition: width 0.2s, background 0.3s;
+    box-shadow: 0 0 10px var(--neon2);
+  }
+
+  /* SCREENS */
+  .screen {
+    position: absolute;
+    inset: 0;
+    z-index: 40;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 40px 30px;
+    background: radial-gradient(ellipse at 50% 40%, #1a003a 0%, rgba(10,0,16,0.97) 70%);
+  }
+
+  .screen.hidden { display: none; }
+
+  .screen-title {
+    font-family: 'Black Han Sans', sans-serif;
+    font-size: 72px;
+    line-height: 0.9;
+    color: #fff;
+    margin-bottom: 8px;
+  }
+
+  .neon-pink { color: var(--neon1); text-shadow: 0 0 30px var(--neon1), 0 0 80px var(--neon1); }
+  .neon-cyan { color: var(--neon2); text-shadow: 0 0 30px var(--neon2), 0 0 80px var(--neon2); }
+  .neon-yellow { color: var(--neon3); text-shadow: 0 0 30px var(--neon3), 0 0 80px var(--neon3); }
+
+  .screen-sub {
+    font-size: 14px;
+    letter-spacing: 3px;
+    color: rgba(255,255,255,0.5);
+    text-transform: uppercase;
+    margin-bottom: 48px;
+    font-weight: 800;
+  }
+
+  .btn {
+    background: linear-gradient(135deg, var(--neon1), var(--neon4));
+    border: none;
+    border-radius: 50px;
+    padding: 18px 52px;
+    font-family: 'Black Han Sans', sans-serif;
+    font-size: 22px;
+    color: #fff;
+    cursor: pointer;
+    letter-spacing: 2px;
+    box-shadow: 0 0 40px var(--neon1), 0 8px 32px rgba(0,0,0,0.5);
+    transition: transform 0.15s, box-shadow 0.15s;
+    margin-bottom: 16px;
+  }
+
+  .btn:active { transform: scale(0.94); box-shadow: 0 0 20px var(--neon1); }
+
+  .instructions {
+    font-size: 13px;
+    color: rgba(255,255,255,0.35);
+    line-height: 1.8;
+    max-width: 280px;
+  }
+
+  .final-score-num {
+    font-family: 'Black Han Sans', sans-serif;
+    font-size: 96px;
+    line-height: 1;
+    margin: 16px 0;
+  }
+
+  .final-label {
+    font-size: 12px;
+    letter-spacing: 4px;
+    color: rgba(255,255,255,0.4);
+    text-transform: uppercase;
+    font-weight: 800;
+    margin-bottom: 8px;
+  }
+
+  .badge {
+    background: rgba(255,255,255,0.07);
+    border: 1px solid rgba(255,255,255,0.12);
+    border-radius: 12px;
+    padding: 10px 20px;
+    font-size: 13px;
+    color: rgba(255,255,255,0.6);
+    margin-bottom: 32px;
+    font-weight: 800;
+    letter-spacing: 1px;
+  }
+
+  /* Stars decoration */
+  .star-field {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    overflow: hidden;
+  }
+
+  .star {
+    position: absolute;
+    width: 2px;
+    height: 2px;
+    background: #fff;
+    border-radius: 50%;
+    animation: twinkle var(--d) infinite alternate;
+  }
+
+  @keyframes twinkle {
+    from { opacity: 0.1; }
+    to { opacity: 0.8; }
+  }
+</style>
+</head>
+<body>
+<div id="wrap">
+
+  <!-- Star BG -->
+  <div class="star-field" id="stars"></div>
+
+  <!-- Particle canvas -->
+  <canvas id="canvas"></canvas>
+
+  <!-- HUD -->
+  <div id="hud">
+    <div id="score-block">
+      <div id="score-label">SCORE</div>
+      <div id="score">0</div>
+    </div>
+    <div id="timer-block">
+      <div id="timer-label">TIME</div>
+      <div id="timer">30</div>
+    </div>
+  </div>
+
+  <!-- Combo -->
+  <div id="combo">
+    <div id="combo-text">🔥 COMBO x<span id="combo-num">2</span></div>
+  </div>
+
+  <!-- Game Area -->
+  <div id="game-area"></div>
+
+  <!-- Bottom -->
+  <div id="bottom-bar">
+    <div class="lives" id="lives">
+      <span class="heart">❤️</span>
+      <span class="heart">❤️</span>
+      <span class="heart">❤️</span>
+    </div>
+    <div id="multiplier-bar"><div id="multiplier-fill"></div></div>
+  </div>
+
+  <!-- START SCREEN -->
+  <div class="screen" id="start-screen">
+    <div class="screen-title neon-pink">POP</div>
+    <div class="screen-title neon-cyan">FRENZY</div>
+    <div class="screen-sub">tap to survive</div>
+    <button class="btn" onclick="startGame()">▶ PLAY NOW</button>
+    <div class="instructions">
+      Tap the bubbles before they vanish.<br>
+      Chain pops for combos 🔥<br>
+      Miss 3 = game over 💀
+    </div>
+  </div>
+
+  <!-- GAME OVER SCREEN -->
+  <div class="screen hidden" id="over-screen">
+    <div class="screen-title" style="font-size:44px; color:rgba(255,255,255,0.4); margin-bottom:0;">GAME</div>
+    <div class="screen-title neon-pink" style="margin-bottom:16px;">OVER</div>
+    <div class="final-label">YOUR SCORE</div>
+    <div class="final-score-num neon-yellow" id="final-score">0</div>
+    <div class="badge" id="rank-badge">🥉 GOOD TRY</div>
+    <button class="btn" onclick="startGame()">↺ RETRY</button>
+    <div class="instructions" style="margin-top:8px;">
+      Screen record & share on TikTok!<br>
+      <span style="color:var(--neon1)">#popfrenzy #mobilegame</span>
+    </div>
+  </div>
+
+</div>
+
+<script>
+// === STARS ===
+const starField = document.getElementById('stars');
+for (let i = 0; i < 60; i++) {
+  const s = document.createElement('div');
+  s.className = 'star';
+  s.style.left = Math.random() * 100 + '%';
+  s.style.top = Math.random() * 100 + '%';
+  s.style.setProperty('--d', (1.5 + Math.random() * 3) + 's');
+  s.style.opacity = Math.random() * 0.6;
+  starField.appendChild(s);
+}
+
+// === CANVAS PARTICLES ===
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+canvas.width = 390;
+canvas.height = 844;
+
+let particles = [];
+
+function spawnParticles(x, y, color, count = 14) {
+  for (let i = 0; i < count; i++) {
+    const angle = (Math.PI * 2 / count) * i + Math.random() * 0.5;
+    const speed = 3 + Math.random() * 6;
+    particles.push({
+      x, y,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed,
+      r: 3 + Math.random() * 5,
+      color,
+      life: 1,
+      decay: 0.03 + Math.random() * 0.03,
+    });
+  }
+}
+
+function animateParticles() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  particles = particles.filter(p => p.life > 0);
+  for (const p of particles) {
+    ctx.globalAlpha = p.life;
+    ctx.fillStyle = p.color;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.r * p.life, 0, Math.PI * 2);
+    ctx.fill();
+    p.x += p.vx;
+    p.y += p.vy;
+    p.vy += 0.15;
+    p.vx *= 0.96;
+    p.life -= p.decay;
+    p.r *= 0.98;
+  }
+  ctx.globalAlpha = 1;
+  requestAnimationFrame(animateParticles);
+}
+animateParticles();
+
+// === GAME STATE ===
+const COLORS = [
+  { bg: 'rgba(255,45,120,0.85)', glow: '#ff2d78', text: '#fff' },
+  { bg: 'rgba(0,245,212,0.85)', glow: '#00f5d4', text: '#0a0010' },
+  { bg: 'rgba(255,230,0,0.85)', glow: '#ffe600', text: '#0a0010' },
+  { bg: 'rgba(191,90,242,0.85)', glow: '#bf5af2', text: '#fff' },
+  { bg: 'rgba(255,149,0,0.85)', glow: '#ff9500', text: '#fff' },
+];
+
+const EMOJIS = ['💥','⚡','🌟','💫','🎯','🔥','✨','💎','🚀','🎆'];
+const POINTS = [10, 20, 30, 50];
+
+let score = 0;
+let timeLeft = 30;
+let lives = 3;
+let combo = 0;
+let comboTimer = null;
+let bubbles = [];
+let spawnInterval = null;
+let countdownInterval = null;
+let running = false;
+let multiplier = 0; // 0-100 for bar
+let highScore = 0;
+
+const gameArea = document.getElementById('game-area');
+const scoreEl = document.getElementById('score');
+const timerEl = document.getElementById('timer');
+const comboText = document.getElementById('combo-text');
+const comboNum = document.getElementById('combo-num');
+const multiplierFill = document.getElementById('multiplier-fill');
+
+function startGame() {
+  document.getElementById('start-screen').classList.add('hidden');
+  document.getElementById('over-screen').classList.add('hidden');
+
+  score = 0; timeLeft = 30; lives = 3; combo = 0; multiplier = 0;
+  bubbles = [];
+  gameArea.innerHTML = '';
+  particles = [];
+  running = true;
+
+  updateScore(0);
+  updateTimer(30);
+  updateLives();
+  updateMultiplier();
+
+  // Spawn bubbles
+  let spawnRate = 900;
+  spawnBubble();
+  spawnInterval = setInterval(() => {
+    if (!running) return;
+    spawnBubble();
+    // Speed up over time
+    if (timeLeft < 20) spawnBubble();
+    if (timeLeft < 10) spawnBubble();
+  }, spawnRate);
+
+  // Countdown
+  countdownInterval = setInterval(() => {
+    if (!running) return;
+    timeLeft--;
+    updateTimer(timeLeft);
+    if (timeLeft <= 0) endGame();
+  }, 1000);
+}
+
+function endGame() {
+  running = false;
+  clearInterval(spawnInterval);
+  clearInterval(countdownInterval);
+
+  // Remove all bubbles
+  document.querySelectorAll('.bubble').forEach(b => b.remove());
+
+  if (score > highScore) highScore = score;
+
+  document.getElementById('final-score').textContent = score;
+
+  let rank = '🥉 GOOD TRY';
+  if (score >= 500) rank = '🥇 LEGENDARY';
+  else if (score >= 300) rank = '🥈 AMAZING';
+  else if (score >= 150) rank = '🥉 NICE ONE';
+  document.getElementById('rank-badge').textContent = rank;
+
+  document.getElementById('over-screen').classList.remove('hidden');
+}
+
+function spawnBubble() {
+  if (!running) return;
+
+  const areaW = 390;
+  const areaH = gameArea.offsetHeight || 624;
+
+  const size = 60 + Math.floor(Math.random() * 50);
+  const colorObj = COLORS[Math.floor(Math.random() * COLORS.length)];
+  const points = POINTS[Math.floor(Math.random() * POINTS.length)];
+  const emoji = EMOJIS[Math.floor(Math.random() * EMOJIS.length)];
+  const lifespan = 1800 + Math.random() * 1200 - (30 - timeLeft) * 30;
+
+  const x = size / 2 + Math.random() * (areaW - size);
+  const y = size / 2 + Math.random() * (areaH - size);
+
+  const el = document.createElement('div');
+  el.className = 'bubble';
+  el.style.cssText = `
+    width: ${size}px;
+    height: ${size}px;
+    left: ${x - size / 2}px;
+    top: ${y - size / 2}px;
+    background: ${colorObj.bg};
+    box-shadow: 0 0 20px ${colorObj.glow}, 0 0 40px ${colorObj.glow}55, inset 0 2px 8px rgba(255,255,255,0.3);
+    font-size: ${size * 0.35}px;
+    border: 2px solid rgba(255,255,255,0.25);
+  `;
+  el.textContent = emoji;
+
+  // Shrink countdown ring
+  el.style.setProperty('--life', lifespan + 'ms');
+
+  let expired = false;
+  const expireTimeout = setTimeout(() => {
+    if (!running || expired) return;
+    expired = true;
+    missedBubble(el, colorObj.glow);
+  }, lifespan);
+
+  el.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    if (expired || !running) return;
+    expired = true;
+    clearTimeout(expireTimeout);
+    popBubble(el, x, y, colorObj, points);
+  });
+
+  gameArea.appendChild(el);
+  bubbles.push({ el, expireTimeout });
+}
+
+function popBubble(el, x, y, colorObj, basePoints) {
+  combo++;
+  clearTimeout(comboTimer);
+  comboTimer = setTimeout(() => { combo = 0; hideCombo(); }, 1200);
+
+  const mult = Math.min(combo, 8);
+  const earned = basePoints * mult;
+  score += earned;
+  multiplier = Math.min(100, multiplier + 12);
+
+  updateScore(score);
+  updateMultiplier();
+  showCombo(combo, colorObj.glow);
+  showFloatScore(x, y + 160, `+${earned}`, colorObj.glow);
+
+  spawnParticles(x, y + 160, colorObj.glow, 16);
+
+  el.classList.add('popping');
+  setTimeout(() => el.remove(), 250);
+
+  // Shake score
+  scoreEl.classList.add('pop');
+  setTimeout(() => scoreEl.classList.remove('pop'), 100);
+}
+
+function missedBubble(el, glow) {
+  spawnParticles(
+    parseFloat(el.style.left) + parseFloat(el.style.width) / 2,
+    parseFloat(el.style.top) + parseFloat(el.style.height) / 2 + 160,
+    'rgba(255,255,255,0.3)',
+    6
+  );
+
+  el.classList.add('popping');
+  setTimeout(() => el.remove(), 250);
+
+  combo = 0;
+  hideCombo();
+  multiplier = Math.max(0, multiplier - 20);
+  updateMultiplier();
+
+  lives--;
+  updateLives();
+  if (lives <= 0) endGame();
+}
+
+function showFloatScore(x, y, text, color) {
+  const el = document.createElement('div');
+  el.className = 'float-score';
+  el.textContent = text;
+  el.style.color = color;
+  el.style.left = (x - 20) + 'px';
+  el.style.top = y + 'px';
+  el.style.textShadow = `0 0 20px ${color}`;
+  document.getElementById('wrap').appendChild(el);
+  setTimeout(() => el.remove(), 800);
+}
+
+function showCombo(count, color) {
+  if (count < 2) { hideCombo(); return; }
+  comboNum.textContent = count;
+  const msgs = ['', '', '🔥 COMBO', '💥 HOT', '⚡ SICK', '🌟 INSANE', '💫 GODLIKE', '🚀 UNSTOPPABLE'];
+  const prefix = msgs[Math.min(count, msgs.length - 1)] || '🚀 MAX';
+  comboText.innerHTML = `${prefix} x<span id="combo-num">${count}</span>`;
+  comboText.style.color = color;
+  comboText.style.textShadow = `0 0 20px ${color}, 0 0 40px ${color}`;
+  comboText.classList.remove('active');
+  void comboText.offsetWidth;
+  comboText.classList.add('active');
+}
+
+function hideCombo() {
+  comboText.classList.remove('active');
+}
+
+function updateScore(s) {
+  scoreEl.textContent = s.toLocaleString();
+}
+
+function updateTimer(t) {
+  timerEl.textContent = t;
+  timerEl.classList.toggle('urgent', t <= 8);
+}
+
+function updateLives() {
+  const hearts = document.querySelectorAll('.heart');
+  hearts.forEach((h, i) => {
+    h.classList.toggle('lost', i >= lives);
+  });
+}
+
+function updateMultiplier() {
+  multiplierFill.style.width = multiplier + '%';
+  if (multiplier >= 80) {
+    multiplierFill.style.background = 'linear-gradient(90deg, #ff2d78, #ffe600)';
+    multiplierFill.style.boxShadow = '0 0 16px #ff2d78';
+  } else {
+    multiplierFill.style.background = 'linear-gradient(90deg, var(--neon2), var(--neon3))';
+    multiplierFill.style.boxShadow = '0 0 10px var(--neon2)';
+  }
+}
+</script>
+</body>
+</html>
